@@ -258,6 +258,7 @@ async function onSubmit() {
 
 // ---- 语音输入（Web Speech API） ----
 const voiceSupported = ref(false)
+const voiceUnavailable = ref(false)
 const listening = ref(false)
 const isIOS =
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -270,7 +271,7 @@ function voiceErrorMessage(code: string): string {
     'service-not-allowed': '当前浏览器不允许使用语音识别服务，请换 Chrome 或 Edge',
     'no-speech': '没有听到声音，请再说一次',
     'audio-capture': '没有检测到麦克风，请检查设备',
-    network: '语音识别服务连接失败，请检查网络后重试',
+    network: '当前网络连接不上浏览器语音服务（Chrome 语音需访问境外服务器）',
     'language-not-supported': '当前浏览器不支持中文语音识别',
   }
   return map[code] || ''
@@ -301,7 +302,14 @@ function setupVoice() {
   }
   recognition.onerror = (event: any) => {
     listening.value = false
-    const msg = voiceErrorMessage(event?.error || '')
+    const code = event?.error || ''
+    // 国内网络常见：Chrome 语音识别走境外服务，连不上时直接引导文字输入
+    if (code === 'network' || code === 'service-not-allowed') {
+      voiceUnavailable.value = true
+      ElMessage.warning('当前网络无法使用浏览器语音（语音服务在境外），请直接输入文字，或用手机输入法自带的麦克风')
+      return
+    }
+    const msg = voiceErrorMessage(code)
     if (msg) ElMessage.warning(msg)
   }
 }
@@ -428,14 +436,20 @@ onMounted(async () => {
           @keyup.enter="sendChat()"
         />
         <el-button
-          v-if="voiceSupported"
+          v-if="voiceSupported && !voiceUnavailable"
           :type="listening ? 'danger' : 'default'"
           :class="{ 'voice-listening': listening }"
           :disabled="chatDone"
           @click="toggleVoice"
         >{{ listening ? '⏹ 停止' : '🎤 语音' }}</el-button>
         <span v-else class="voice-hint">
-          {{ isIOS ? 'iPhone 暂不支持网页语音，请用文字输入' : '当前浏览器不支持语音，请用文字输入' }}
+          {{
+            voiceUnavailable
+              ? '当前网络语音不可用，请直接输入文字（手机可用输入法麦克风）'
+              : isIOS
+                ? 'iPhone 暂不支持网页语音，请用文字输入'
+                : '当前浏览器不支持语音，请用文字输入'
+          }}
         </span>
         <el-button
           type="primary"
