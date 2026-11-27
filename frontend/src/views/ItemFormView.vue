@@ -306,7 +306,7 @@ function setupVoice() {
     // 国内网络常见：Chrome 语音识别走境外服务，连不上时直接引导文字输入
     if (code === 'network' || code === 'service-not-allowed') {
       voiceUnavailable.value = true
-      ElMessage.warning('当前网络无法使用浏览器语音（语音服务在境外），请直接输入文字，或用手机输入法自带的麦克风')
+      ElMessage.warning('网页语音不可用：电脑可改用 Edge 浏览器（微软语音服务国内可用），手机请用输入法自带的麦克风')
       return
     }
     const msg = voiceErrorMessage(code)
@@ -445,7 +445,7 @@ onMounted(async () => {
         <span v-else class="voice-hint">
           {{
             voiceUnavailable
-              ? '当前网络语音不可用，请直接输入文字（手机可用输入法麦克风）'
+              ? '网页语音不可用：电脑可改用 Edge（微软语音国内可用），手机请用输入法麦克风'
               : isIOS
                 ? 'iPhone 暂不支持网页语音，请用文字输入'
                 : '当前浏览器不支持语音，请用文字输入'
