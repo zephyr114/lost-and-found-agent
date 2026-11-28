@@ -24,6 +24,30 @@ const userStore = useUserStore()
 const status = ref<Status>('loading')
 const health = ref<HealthInfo | null>(null)
 const announcements = ref<Announcement[]>([])
+const ANN_KEY = 'laf_ann_dismissed'
+const bannerDismissed = ref(false)
+const announceDialog = ref<Announcement | null>(null)
+const banner = computed(() => (bannerDismissed.value ? null : announcements.value[0] || null))
+const dialogVisible = computed({
+  get: () => !!announceDialog.value,
+  set: (v: boolean) => {
+    if (!v) announceDialog.value = null
+  },
+})
+function preview(text: string): string {
+  const t = text.replace(/\s+/g, ' ').trim()
+  return t.length > 56 ? t.slice(0, 56) + '…' : t
+}
+function dismissBanner() {
+  const first = announcements.value[0]
+  if (!first) return
+  bannerDismissed.value = true
+  try {
+    localStorage.setItem(ANN_KEY, String(first.id))
+  } catch {
+    /* ignore */
+  }
+}
 const overview = ref<Overview | null>(null)
 const latest = ref<Item[]>([])
 const stories = ref<StoryItem[]>([])
@@ -37,7 +61,14 @@ onMounted(async () => {
     getStories(),
   ])
   if (overviewRes.status === 'fulfilled') overview.value = overviewRes.value
-  if (announcementsRes.status === 'fulfilled') announcements.value = announcementsRes.value
+  if (announcementsRes.status === 'fulfilled') {
+    announcements.value = announcementsRes.value
+    try {
+      bannerDismissed.value = localStorage.getItem(ANN_KEY) === String(announcements.value[0]?.id)
+    } catch {
+      bannerDismissed.value = false
+    }
+  }
   if (latestRes.status === 'fulfilled') latest.value = latestRes.value.items
   if (storiesRes.status === 'fulfilled') stories.value = storiesRes.value.items
   if (healthRes.status === 'fulfilled') {
@@ -76,6 +107,15 @@ function open(path: string) {
 
 <template>
   <div class="home">
+    <div v-if="banner" class="ann-banner">
+      <span class="ann-banner__tag">公告</span>
+      <button class="ann-banner__body" type="button" @click="announceDialog = banner">
+        <span class="ann-banner__title">{{ banner.title }}</span>
+        <span class="ann-banner__text">{{ preview(banner.content) }}</span>
+      </button>
+      <button class="ann-banner__close" type="button" aria-label="关闭公告" @click="dismissBanner">×</button>
+    </div>
+
     <section class="hero">
       <div class="hero__badge">
         <span class="hero__badge-dot" />
@@ -166,15 +206,6 @@ function open(path: string) {
       </div>
     </section>
 
-    <el-card v-if="announcements.length" class="home-card" shadow="never">
-      <template #header><span>📢 系统公告</span></template>
-      <div v-for="a in announcements" :key="a.id" class="announcement">
-        <div class="announcement__title">{{ a.title }}</div>
-        <div class="announcement__content">{{ a.content }}</div>
-        <div class="announcement__time">{{ new Date(a.created_at).toLocaleString('zh-CN') }}</div>
-      </div>
-    </el-card>
-
     <el-card class="home-card" shadow="never">
       <template #header><span>系统状态</span></template>
       <el-skeleton v-if="status === 'loading'" :rows="2" animated />
@@ -194,9 +225,103 @@ function open(path: string) {
       </div>
     </el-card>
   </div>
+  <el-dialog v-model="dialogVisible" :title="announceDialog?.title" width="min(560px, 92vw)">
+    <div class="ann-dialog__content">{{ announceDialog?.content }}</div>
+    <div class="ann-dialog__time">
+      {{ announceDialog ? new Date(announceDialog.created_at).toLocaleString('zh-CN') : '' }}
+    </div>
+  </el-dialog>
 </template>
 
 <style scoped>
+.ann-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 1180px;
+  margin: 14px auto 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(0, 229, 255, 0.07);
+  border: 1px solid rgba(0, 229, 255, 0.26);
+}
+.ann-banner__tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 229, 255, 0.16);
+  color: #00e5ff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ann-banner__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ann-banner__title {
+  flex: none;
+  color: #eaf6ff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ann-banner__text {
+  overflow: hidden;
+  color: #8fb3d9;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ann-banner__close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #8fb3d9;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ann-banner__close:hover {
+  background: rgba(0, 229, 255, 0.12);
+  color: #eaf6ff;
+}
+.ann-dialog__content {
+  white-space: pre-wrap;
+  line-height: 1.8;
+  color: #d8e9f8;
+}
+.ann-dialog__time {
+  margin-top: 12px;
+  color: #5f7f9e;
+  font-size: 12px;
+}
+@media (max-width: 560px) {
+  .ann-banner {
+    margin: 10px 12px 0;
+    padding: 8px 10px;
+  }
+  .ann-banner__body {
+    flex-direction: column;
+    gap: 2px;
+    align-items: flex-start;
+  }
+  .ann-banner__text {
+    max-width: 100%;
+  }
+}
+
 .home {
   max-width: 1120px;
   margin: 0 auto;
